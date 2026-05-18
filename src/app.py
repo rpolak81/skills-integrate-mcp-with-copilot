@@ -10,6 +10,7 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import RedirectResponse
 import os
 from pathlib import Path
+from typing import Dict, List, Any
 
 app = FastAPI(title="Mergington High School API",
               description="API for viewing and signing up for extracurricular activities")
@@ -78,6 +79,36 @@ activities = {
 }
 
 
+def aggregate_by_student_id() -> Dict[str, Dict[str, Any]]:
+    """Aggregate activity records by student identifier (email in this app)."""
+    aggregated: Dict[str, Dict[str, Any]] = {}
+
+    for activity_name, details in activities.items():
+        participants = details.get("participants", [])
+        for email in participants:
+            if email not in aggregated:
+                aggregated[email] = {
+                    "info": {
+                        "student_id": email,
+                    },
+                    "stats": {
+                        "activity_count": 0,
+                    },
+                    "history": [],
+                }
+
+            aggregated[email]["history"].append(
+                {
+                    "activity_name": activity_name,
+                    "schedule": details.get("schedule", ""),
+                    "description": details.get("description", ""),
+                }
+            )
+            aggregated[email]["stats"]["activity_count"] += 1
+
+    return aggregated
+
+
 @app.get("/")
 def root():
     return RedirectResponse(url="/static/index.html")
@@ -86,6 +117,23 @@ def root():
 @app.get("/activities")
 def get_activities():
     return activities
+
+
+@app.get("/students/aggregated")
+def get_aggregated_students():
+    """Return activity records grouped by student ID (email)."""
+    return aggregate_by_student_id()
+
+
+@app.get("/students/{student_id}")
+def get_student_aggregated_record(student_id: str):
+    """Return a single aggregated student record by student ID (email)."""
+    aggregated = aggregate_by_student_id()
+
+    if student_id not in aggregated:
+        raise HTTPException(status_code=404, detail="Student not found")
+
+    return aggregated[student_id]
 
 
 @app.post("/activities/{activity_name}/signup")
